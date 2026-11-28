@@ -45,8 +45,6 @@ public sealed partial class ModLibrary(AppState state)
     public static string AsideFolder(string mods, string kind)
     {
         var full = System.IO.Path.GetFullPath(mods).TrimEnd('\\', '/');
-        if (string.Equals(full, System.IO.Path.GetFullPath(BifrostFolders.Mods).TrimEnd('\\', '/'), StringComparison.OrdinalIgnoreCase))
-            return System.IO.Path.Combine(BifrostFolders.Old, "Mods", char.ToUpperInvariant(kind[0]) + kind[1..]);
         return System.IO.Path.Combine(System.IO.Path.GetDirectoryName(full) ?? full, "mods-" + kind);
     }
 

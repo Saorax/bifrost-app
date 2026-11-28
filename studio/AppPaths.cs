@@ -30,8 +30,7 @@ public sealed record AppPaths(string Game, string Engine, string Storage, string
         catch (Exception e) when (e is ArgumentException or NotSupportedException or PathTooLongException) { return false; }
     }
 
-    public static string ModsFolder(string game) =>
-        EngineKit.SavesDir(game) != null || Directory.Exists(BifrostFolders.Mods) ? BifrostFolders.Mods : Path.Combine(game, "mods");
+    public static string ModsFolder(string game) => Path.Combine(game, "mods");
 
     public static string? Newest(string storage, params string[] tail)
     {

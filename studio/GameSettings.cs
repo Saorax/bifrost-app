@@ -3,7 +3,7 @@ using System.Text.RegularExpressions;
 
 namespace BifrostStudio;
 
-public sealed record EngineOptions(string Renderer, string DisplayMode, bool Vsync, int Monitor)
+public sealed record EngineOptions(string Renderer, string DisplayMode, bool Vsync, int Monitor, bool SpecialK = false)
 {
     public static readonly string[] Renderers = ["dx11", "dx12", "vulkan"];
     public static readonly string[] DisplayModes = ["game", "windowed", "borderless", "fullscreen"];
@@ -16,10 +16,13 @@ public sealed record EngineOptions(string Renderer, string DisplayMode, bool Vsy
             Text(o["renderer"]) is { } r && Renderers.Contains(r) ? r : Default.Renderer,
             Text(o["displayMode"]) is { } m && DisplayModes.Contains(m) ? m : Default.DisplayMode,
             GameSettings.Flag(o["vsync"]) ?? Default.Vsync,
-            GameSettings.Whole(o["monitor"]) is { } n && n >= -1 ? n : Default.Monitor);
+            GameSettings.Whole(o["monitor"]) is { } n && n >= -1 ? n : Default.Monitor,
+            GameSettings.Flag(o["specialK"]) ?? Default.SpecialK);
     }
 
-    public JsonObject ToJson() => new() { ["renderer"] = Renderer, ["displayMode"] = DisplayMode, ["vsync"] = Vsync, ["monitor"] = Monitor };
+    public JsonObject ToJson() => new() { ["renderer"] = Renderer, ["displayMode"] = DisplayMode, ["vsync"] = Vsync, ["monitor"] = Monitor, ["specialK"] = SpecialK };
+
+    public bool SpecialKWorks => Renderer != "vulkan";
 
     static string? Text(JsonNode? node) => node is JsonValue v && v.TryGetValue<string>(out var s) ? s : null;
 }

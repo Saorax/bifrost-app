@@ -46,7 +46,6 @@ public static class BifrostFolders
 
     public static string Documents => Path.Combine(DocumentsRoot, "Bifrost");
     public static string SettingsDir => Path.Combine(Documents, "Settings");
-    public static string Mods => Path.Combine(Documents, "Mods");
     public static string Screenshots => Path.Combine(Documents, "Screenshots");
     public static string Videos => Path.Combine(Documents, "Videos");
     public static string Workshop => Path.Combine(Documents, "Workshop");

@@ -15,8 +15,8 @@ public static class BifrostPlaces
         {
             new("Game data", paths?.Docs ?? BifrostFolders.Documents, "Settings, server sign-in, mod settings, screenshots and videos."),
             new("Replays", paths?.Replays ?? BifrostFolders.ReplaysRoot, "Your Brawlhalla replays. Replays only Bifrost makes go in the Bifrost folder inside."),
-            new("Mods", paths?.Mods ?? BifrostFolders.Mods, "Content mods the game loads."),
         };
+        if (paths != null) list.Add(new("Mods", paths.Mods, "Content mods the game loads."));
         if (paths != null) list.Add(new("Saves", paths.Storage, "The game's saves, key bindings and cloud copies."));
         if (paths != null) list.Add(new("Engine", paths.Engine, "The engine Bifrost runs on."));
         list.Add(new("Cache", (game == null ? null : EngineKit.CacheDir(game)) ?? BifrostFolders.Cache, "Shader and picture caches. Safe to clear, since the game builds them again."));

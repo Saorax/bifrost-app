@@ -156,13 +156,18 @@ public sealed class GameSettingsPanel : UserControl
         var monitors = Enumerable.Range(-1, screens + 1).ToArray();
         Group("Engine", "Read when the game starts.");
         Row("Renderer", "DirectX 11 works everywhere. DirectX 12 and Vulkan start DirectX 11 instead if this PC can't run them.",
-            Choice(EngineOptions.Renderers, engine.Renderer, RendererName, v => SaveEngine(settings.Engine() with { Renderer = v })));
+            Choice(EngineOptions.Renderers, engine.Renderer, RendererName, v =>
+            {
+                SaveEngine(settings.Engine() with { Renderer = v });
+                specialK.IsEnabled = v != "vulkan" && !SpecialKTool.Busy;
+            }));
         Row("Display mode", "The game's own setting uses what you chose in the game's Options window.",
             Choice(EngineOptions.DisplayModes, engine.DisplayMode, ModeName, v => SaveEngine(settings.Engine() with { DisplayMode = v })));
         Row("VSync", "Waits for the screen's refresh. Off can tear but shows frames sooner.",
             Toggle(engine.Vsync, v => SaveEngine(settings.Engine() with { Vsync = v })));
         Row("Monitor", "The screen the game opens on.",
             Choice(monitors, engine.Monitor, m => m < 0 ? "Automatic" : $"Monitor {m + 1}", v => SaveEngine(settings.Engine() with { Monitor = v })));
+        SpecialKRow(engine);
         Group("Frame rate", null);
         var rate = settings.FrameRate();
         var rates = GameSettings.FrameRates;
@@ -528,6 +533,58 @@ public sealed class GameSettingsPanel : UserControl
         var why = await actions.MoveEngine(target);
         note.Text = why ?? $"Moved the engine to {target}.";
         Show("folders");
+    }
+
+    ToggleSwitch specialK = new();
+
+    void SpecialKRow(EngineOptions engine)
+    {
+        specialK = Toggle(engine.SpecialK && SpecialKTool.Installed, v => _ = SetSpecialK(v));
+        specialK.IsEnabled = engine.SpecialKWorks && !SpecialKTool.Busy;
+        var version = SpecialKTool.Version();
+        var help = "Adds HDR, a better frame limiter and latency stats. It's downloaded from its GitHub the first time you turn it on. "
+                   + "Press Ctrl+Shift+Backspace in the game for its menu. It doesn't work with Vulkan."
+                   + (version != null && SpecialKTool.Installed ? $" You have {version}." : "");
+        var controls = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 10 };
+        if (SpecialKTool.Installed)
+            controls.Children.Add(Look.Secondary("Update", Look.Refresh, () => _ = UpdateSpecialK()));
+        controls.Children.Add(specialK);
+        Row("Special K", help, controls);
+    }
+
+    async Task SetSpecialK(bool on)
+    {
+        if (on && !SpecialKTool.Installed)
+        {
+            specialK.IsEnabled = false;
+            note.Text = "Downloading Special K...";
+            var why = await SpecialKTool.DownloadAsync();
+            if (why != null)
+            {
+                note.Text = "Couldn't download Special K. " + why;
+                if (section == "graphics") Show("graphics");
+                return;
+            }
+        }
+        SaveEngine(settings.Engine() with { SpecialK = on });
+        if (section == "graphics") Show("graphics");
+    }
+
+    async Task UpdateSpecialK()
+    {
+        if (settings.State.GameRunning)
+        {
+            note.Text = "Close Brawlhalla first.";
+            return;
+        }
+        var before = SpecialKTool.Version();
+        specialK.IsEnabled = false;
+        note.Text = "Updating Special K...";
+        var why = await SpecialKTool.DownloadAsync();
+        var after = SpecialKTool.Version();
+        note.Text = why != null ? "Couldn't update Special K. " + why
+            : after != null && after == before ? $"Special K is up to date ({after})." : $"Special K is now {after}.";
+        if (section == "graphics") Show("graphics");
     }
 
     void SaveEngine(EngineOptions options)
