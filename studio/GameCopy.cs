@@ -76,6 +76,24 @@ public static class GameCopy
         return have.Exists && have.Length == source.Length && have.LastWriteTimeUtc == source.LastWriteTimeUtc;
     }
 
+    public static bool ForcesUpdate(bool copy, bool supported, bool steamMatches) => supported || !copy || steamMatches;
+
+    public static bool NeedsSteamFiles(bool copy, bool supported, bool steamMatches) => copy && !supported && steamMatches;
+
+    public static string? Behind(bool copy, string? installed, string? have, bool steamChanged, string product)
+    {
+        if (!copy || installed is not { Length: > 0 }) return null;
+        if ((have == null || installed == have) && !steamChanged) return null;
+        return $"Steam's Brawlhalla was updated. This copy keeps playing {product} {installed} until {product} is out for it.";
+    }
+
+    public static (bool Matches, bool Changed) SteamState(string copy, string? steam, Func<string, bool> releaseMatches)
+    {
+        if (steam == null || GameFinder.IsSteamInstall(copy)) return (false, false);
+        var changed = GameFiles.Fingerprint(steam) is { } s && s != GameFiles.Fingerprint(copy);
+        return (releaseMatches(steam), changed);
+    }
+
     public static string? Unused(string? game)
     {
         var copy = BifrostFolders.Game;

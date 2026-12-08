@@ -500,6 +500,7 @@ public sealed class MainWindow : Window
         var installed = game == null ? null : EngineKit.Installed(game);
         var have = Have;
         var supported = game != null && EngineKit.GameMatches(game, latest);
+        var copy = GameCopy.IsCopy(game);
         var filesNote = CheckFiles(latest?.GameFileList);
         main.IsEnabled = !running;
         if (game == null)
@@ -522,17 +523,25 @@ public sealed class MainWindow : Window
                     : Releases.Reached(Product.Bifrost) ? "No Bifrost release yet." : "Can't reach the update server right now."
                 : "", "Install", Look.Download, () => _ = Install());
             main.IsEnabled = have != null && supported && !running;
+            if (installed == null && have != null && GameCopy.NeedsSteamFiles(copy, supported, SteamSide(false).Matches))
+            {
+                Status("Ready to install", $"Bifrost {have} is out for Steam's new Brawlhalla. Install brings in its new game files from Steam first.",
+                    "Install", Look.Download, () => _ = UpdateCopy());
+                main.IsEnabled = !running;
+            }
         }
-        else if (have != null && installed != have)
+        else if (have != null && installed != have && GameCopy.ForcesUpdate(copy, supported, SteamSide(false).Matches))
         {
+            var fromSteam = GameCopy.NeedsSteamFiles(copy, supported, true);
             Status("Update available", supported ? $"Bifrost {have} is ready."
-                : GameCopy.IsCopy(game) ? $"Bifrost {have} is out for the newest Brawlhalla. Use Update from Steam in Settings, then Update."
-                : filesNote ?? "Brawlhalla was updated. Bifrost will update for it soon.", "Update", Look.Refresh, () => _ = Install());
-            main.IsEnabled = supported && !running;
+                : fromSteam ? $"Bifrost {have} is out for Steam's new Brawlhalla. The update brings in its new game files from Steam first."
+                : filesNote ?? "Brawlhalla was updated. Bifrost will update for it soon.", fromSteam ? "Update separate install" : "Update", Look.Refresh,
+                () => _ = fromSteam ? UpdateCopy() : Install());
+            main.IsEnabled = (supported || fromSteam) && !running;
         }
         else if (!EngineKit.InstalledGameMatches(game, false))
         {
-            Status("Waiting for an update", GameCopy.IsCopy(game)
+            Status("Waiting for an update", copy
                     ? "This copy's game files changed. Bifrost can be played again once it updates for them."
                     : "Steam updated Brawlhalla. Bifrost can be played again once it updates for this version.",
                 "Play", Look.Play, () => { });
@@ -540,7 +549,8 @@ public sealed class MainWindow : Window
         }
         else
         {
-            Status(running ? "Playing" : "Ready to play", running ? "" : "Everything is up to date.", "Play", Look.Play, () => GameFinder.Play(game));
+            Status(running ? "Playing" : "Ready to play", running ? "" : GameCopy.Behind(copy, installed, have, SteamSide(false).Changed, "Bifrost") ?? "Everything is up to date.",
+                "Play", Look.Play, () => GameFinder.Play(game));
         }
         if (running && title.Text is "Ready to install" or "Update available") detail.Text = "Close Brawlhalla first.";
         tag.Text = installed is { Length: > 0 } ? installed : have ?? "Bifrost";
@@ -566,6 +576,7 @@ public sealed class MainWindow : Window
                          ?? "Brawlhalla was updated. Official will update for it soon.";
         if (supported) CheckFiles(latestOfficial?.GameFileList);
         var oldKit = installed != null && EngineKit.OfficialOnOldKit(game!);
+        var copy = GameCopy.IsCopy(game);
         main.IsEnabled = !running;
         if (installed != null && EngineKit.Original(game!))
         {
@@ -590,11 +601,14 @@ public sealed class MainWindow : Window
             Status("Updating", $"Official {have} is ready for this Brawlhalla version.", "Update", Look.Refresh, () => _ = Install());
             Dispatcher.UIThread.Post(() => _ = Install());
         }
-        else if (have != null && (installed != have || oldKit))
+        else if (have != null && (installed != have || oldKit) && GameCopy.ForcesUpdate(copy, supported, SteamSide(true).Matches))
         {
-            Status("Update available", !supported ? waitingFor : installed != have ? $"Official {have} is ready."
-                : "Bifrost was updated. Press Update to rebuild Official on the new engine.", "Update", Look.Refresh, () => _ = Install());
-            main.IsEnabled = supported && !running;
+            var fromSteam = GameCopy.NeedsSteamFiles(copy, supported, true);
+            Status("Update available", fromSteam ? $"Official {have} is out for Steam's new Brawlhalla. The update brings in its new game files from Steam first."
+                : !supported ? waitingFor : installed != have ? $"Official {have} is ready."
+                : "Bifrost was updated. Press Update to rebuild Official on the new engine.", fromSteam ? "Update separate install" : "Update", Look.Refresh,
+                () => _ = fromSteam ? UpdateCopy() : Install());
+            main.IsEnabled = (supported || fromSteam) && !running;
         }
         else if (!EngineKit.InstalledGameMatches(game!, true))
         {
@@ -603,7 +617,8 @@ public sealed class MainWindow : Window
         }
         else
         {
-            Status(running ? "Playing" : "Ready to play", running ? "" : "Everything is up to date.", "Play", Look.Play, () => GameFinder.Play(game));
+            Status(running ? "Playing" : "Ready to play", running ? "" : GameCopy.Behind(copy, installed, have, SteamSide(true).Changed, "Official") ?? "Everything is up to date.",
+                "Play", Look.Play, () => GameFinder.Play(game));
         }
         if (running && title.Text is "Official servers" or "Update available") detail.Text = "Close Brawlhalla first.";
         tag.Text = installed is { Length: > 0 } ? $"Official {installed}" : have != null ? $"Official {have}" : "Official";
@@ -979,26 +994,59 @@ public sealed class MainWindow : Window
     {
         if (working || GameFinder.SteamInstall() is not { } steam) return;
         if (GameFinder.GameRunning()) { detail.Text = "Close Brawlhalla first."; return; }
-        var target = game;
+        if (!GameFinder.IsSteamInstall(game)) return;
+        var picked = await StorageProvider.OpenFolderPickerAsync(new FolderPickerOpenOptions { Title = "Folder for the separate copy" });
+        if (picked.FirstOrDefault()?.TryGetLocalPath() is not { } folder) return;
+        var target = !Directory.EnumerateFileSystemEntries(folder).Any() || GameFinder.IsGame(folder) ? folder : Path.Combine(folder, "Brawlhalla");
         if (GameFinder.IsSteamInstall(target))
         {
-            var picked = await StorageProvider.OpenFolderPickerAsync(new FolderPickerOpenOptions { Title = "Folder for the separate copy" });
-            if (picked.FirstOrDefault()?.TryGetLocalPath() is not { } folder) return;
-            target = !Directory.EnumerateFileSystemEntries(folder).Any() || GameFinder.IsGame(folder) ? folder : Path.Combine(folder, "Brawlhalla");
-            if (GameFinder.IsSteamInstall(target))
-            {
-                Notify("Pick another folder", "That is Steam's own copy of the game.", NotificationType.Warning);
-                return;
-            }
+            Notify("Pick another folder", "That is Steam's own copy of the game.", NotificationType.Warning);
+            return;
         }
-        if (GameCopy.IsCopy(target) && EngineKit.Installed(target!) != null && !EngineKit.GameMatches(steam, latest))
+        if (GameCopy.IsCopy(target) && EngineKit.Installed(target) != null && !EngineKit.GameMatches(steam, latest))
         {
             Notify("Not updated yet", "Bifrost isn't out for Steam's new Brawlhalla yet. This copy keeps playing until it is, so update it then.", NotificationType.Warning);
             return;
         }
-        if (!await CopyGame(steam, target!, game ?? steam)) return;
-        Notify("Separate copy ready", "Steam's updates won't change this copy. Install Bifrost or Official on it, and use Update from Steam in Settings to bring it up to date.",
+        if (!await CopyGame(steam, target, steam)) return;
+        Notify("Separate copy ready", "Steam's updates won't change this copy. When Bifrost is out for a new Brawlhalla, Update separate install on the main page brings it up to date.",
             NotificationType.Information);
+    }
+
+    (string Key, DateTime At, bool Matches, bool Changed) steamCheck;
+    bool steamChecking;
+
+    (bool Matches, bool Changed) SteamSide(bool forOfficial)
+    {
+        var key = $"{game}|{forOfficial}|{latest?.Name}|{latestOfficial?.Name}";
+        var known = steamCheck.Key == key;
+        if ((!known || DateTime.UtcNow - steamCheck.At > TimeSpan.FromSeconds(20)) && !steamChecking && game is { } copy)
+        {
+            steamChecking = true;
+            var release = latest;
+            var officialRelease = latestOfficial;
+            Task.Run(() => GameCopy.SteamState(copy, GameFinder.SteamInstall(),
+                    steam => forOfficial ? EngineKit.OfficialMatches(steam, officialRelease) : release != null && EngineKit.GameMatches(steam, release)))
+                .ContinueWith(done => Dispatcher.UIThread.Post(() =>
+                {
+                    steamChecking = false;
+                    if (!done.IsCompletedSuccessfully) return;
+                    var changed = steamCheck.Key != key || (steamCheck.Matches, steamCheck.Changed) != done.Result;
+                    steamCheck = (key, DateTime.UtcNow, done.Result.Matches, done.Result.Changed);
+                    if (changed) Refresh();
+                }));
+        }
+        return known ? (steamCheck.Matches, steamCheck.Changed) : (false, false);
+    }
+
+    async Task UpdateCopy()
+    {
+        if (working || game is not { } copy || GameFinder.SteamInstall() is not { } steam) return;
+        if (GameFinder.GameRunning()) { detail.Text = "Close Brawlhalla first."; return; }
+        steamCheck = default;
+        if (!await CopyGame(steam, copy, copy)) return;
+        steamCheck = default;
+        await Install();
     }
 
     async Task<bool> CopyGame(string steam, string target, string from)

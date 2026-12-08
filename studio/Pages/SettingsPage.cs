@@ -24,7 +24,7 @@ public sealed class SettingsPage : UserControl
         var gameButtons = MainWindow.Row(
             Look.Secondary("Change", Look.Folder, v.Locate), Look.Secondary("Open", Look.Folder, () => Ui.Open(v.Game, missing: "Brawlhalla wasn't found. Use Change to pick its folder.")));
         if (!v.Separate) gameButtons.Children.Add(Look.Secondary("Use original game", Look.Folder, v.UseOriginal));
-        gameButtons.Children.Add(Look.Secondary(GameFinder.IsSteamInstall(v.Game) ? "Separate copy" : "Update from Steam", Look.Download, v.CopyFromSteam));
+        if (GameFinder.IsSteamInstall(v.Game)) gameButtons.Children.Add(Look.Secondary("Separate copy", Look.Download, v.CopyFromSteam));
         if (v.Separate && v.DeleteSeparate != null)
             gameButtons.Children.Add(Look.Secondary(v.SeparateArmed ? "Click again to delete" : "Delete separate install", Look.Trash, v.DeleteSeparate));
         var everything = Look.Secondary(v.EverythingArmed ? "Click again to remove everything" : "Remove everything", Look.Trash, v.RemoveEverything);
